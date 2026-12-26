@@ -81,6 +81,7 @@
   <button id="clearLeaderboardBtn" class="secondary">🗑️ Xoá kỷ lục</button>
 </div>
 
+<script src="error-screen.js"></script>
 <script type="module">
 // ===== Cấu hình =====
 const GAME_SECONDS = 20;
@@ -295,16 +296,46 @@ function closeLeaderboard() {
 // ===== Camera + MediaPipe =====
 async function setupCamera() {
   if (!navigator.mediaDevices?.getUserMedia) {
-    throw new Error("Trình duyệt không hỗ trợ camera (cần mở qua https hoặc localhost).");
+    showCameraError("unsupported");
+    return false;
   }
-  const stream = await navigator.mediaDevices.getUserMedia({
-    video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+    });
+    video.srcObject = stream;
+    stream.getVideoTracks()[0].addEventListener("ended", () => {
+      stopCamera();
+      showCameraError("lost");
+    });
+    await video.play();
+    return true;
+  } catch (err) {
+    console.error("Không mở được camera:", err);
+    stopCamera();
+    showCameraError(ErrorScreen.cameraKind(err));
+    return false;
+  }
+}
+
+function stopCamera() {
+  video.srcObject?.getTracks().forEach((track) => track.stop());
+  video.srcObject = null;
+}
+
+// Dừng ván đang chơi và hiện màn hình lỗi, cho thử lại hoặc chơi không cần camera
+function showCameraError(kind) {
+  playing = false;
+  hud.style.display = "none";
+  ErrorScreen.show(kind, {
+    onRetry: startWithCamera,
+    onFallback: startWithoutCamera,
+    fallbackLabel: "🖱️ Chơi bằng chuột / cảm ứng",
   });
-  video.srcObject = stream;
-  await video.play();
 }
 
 async function setupHandTracking() {
+  if (handLandmarker) return;
   const { HandLandmarker, FilesetResolver } = await import(`${MP_BASE}/vision_bundle.mjs`);
   const fileset = await FilesetResolver.forVisionTasks(`${MP_BASE}/wasm`);
   const opts = (delegate) => ({
@@ -558,8 +589,16 @@ function loop(now) {
   const t = now / 1000;
   const dt = Math.min(0.05, lastTime ? t - lastTime : 0);
   lastTime = t;
-  update(dt);
-  draw(t);
+  try {
+    update(dt);
+    draw(t);
+  } catch (err) {
+    console.error("Game gặp sự cố:", err);
+    stopCamera();
+    hud.style.display = "none";
+    ErrorScreen.show("crash");
+    return; // dừng vòng lặp, người chơi bấm Tải lại
+  }
   requestAnimationFrame(loop);
 }
 
@@ -596,33 +635,41 @@ function endGame() {
   speak(`Giỏi quá! Bé bắt được ${score} trái cây!`);
 }
 
-document.getElementById("startBtn").addEventListener("click", async () => {
+async function startWithCamera() {
   ensureAudio();
   const btns = startScreen.querySelectorAll("button");
   btns.forEach((b) => (b.disabled = true));
+  endScreen.classList.add("hidden");
+  leaderboardScreen.classList.add("hidden");
+  startScreen.classList.remove("hidden");
   try {
     statusEl.textContent = "📷 Đang mở camera...";
-    await setupCamera();
+    if (!(await setupCamera())) return;
     statusEl.textContent = "🖐️ Đang tải bộ nhận dạng bàn tay...";
     await setupHandTracking();
+    if (!video.srcObject) return; // camera bị ngắt trong lúc tải, màn hình lỗi đã hiện
     useCamera = true;
-    statusEl.textContent = "";
     startGame();
   } catch (err) {
-    console.error(err);
-    const denied = err?.name === "NotAllowedError";
-    statusEl.textContent = denied
-      ? "Camera chưa được cho phép. Hãy bấm Cho phép camera, hoặc chơi bằng chuột nhé!"
-      : `Không mở được camera: ${err?.message || err}. Bé có thể chơi bằng chuột nhé!`;
+    console.error("Không tải được bộ nhận dạng tay:", err);
+    stopCamera();
+    showCameraError("tracking");
+  } finally {
+    statusEl.textContent = "";
     btns.forEach((b) => (b.disabled = false));
   }
-});
+}
 
-document.getElementById("mouseBtn").addEventListener("click", () => {
+function startWithoutCamera() {
   ensureAudio();
+  stopCamera();
   useCamera = false;
+  leaderboardScreen.classList.add("hidden");
   startGame();
-});
+}
+
+document.getElementById("startBtn").addEventListener("click", startWithCamera);
+document.getElementById("mouseBtn").addEventListener("click", startWithoutCamera);
 
 document.getElementById("againBtn").addEventListener("click", () => {
   ensureAudio();
