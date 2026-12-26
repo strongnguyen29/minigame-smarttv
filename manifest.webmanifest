@@ -1,0 +1,22 @@
+{
+  "id": "./index.html",
+  "name": "Bé Bắt Trái Cây",
+  "short_name": "Bé Bắt Quả",
+  "description": "Trò chơi vận động cho bé, điều khiển bằng tay qua camera.",
+  "lang": "vi",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#87ceeb",
+  "theme_color": "#87ceeb",
+  "categories": ["games", "kids"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Bé Bắt Trái Cây", "url": "./index.html" },
+    { "name": "Bé Chạy Tàu", "url": "./be-chay-tau.html" }
+  ]
+}
